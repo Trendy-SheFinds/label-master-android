@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        accountStore=new AccountStore(this);historyStore=new HistoryStore(this);session=accountStore.load();createDownloadChannel();
+        accountStore=new AccountStore(this);historyStore=new HistoryStore(this);session=null;createDownloadChannel();
         ScrollView sc = new ScrollView(this); scroll = sc;
         sc.setVerticalScrollBarEnabled(false);
         sc.setFillViewport(true); sc.setBackgroundColor(BG);
@@ -93,18 +93,20 @@ public class MainActivity extends Activity {
             return insets;
         });
         sc.addView(root); screen=new FrameLayout(this); screen.addView(sc,new FrameLayout.LayoutParams(-1,-1)); setContentView(screen); root.requestApplyInsets();
-        LinearLayout header = vertical(); header.setBackground(gradient(NAVY,0xff3c43a8,24));
-        header.setPadding(dp(22),dp(22),dp(22),dp(22)); header.setElevation(dp(5));
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(14),dp(12),dp(14),dp(2));root.addView(header,hp);
-        LinearLayout accountRow=new LinearLayout(this);accountRow.setGravity(Gravity.END);header.addView(accountRow,new LinearLayout.LayoutParams(-1,-2));
-        accountButton=button(session==null?"Login  ›":"Account  ›",PALE);accountButton.setContentDescription("Account and history");accountButton.setElevation(dp(2));accountRow.addView(accountButton,new LinearLayout.LayoutParams(dp(112),dp(42)));accountButton.setOnClickListener(v->showAccount());
-        LinearLayout brand = new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand);
+        LinearLayout header = vertical(); header.setBackground(gradient(NAVY,0xff3a2d96,22));
+        header.setPadding(dp(16),dp(14),dp(16),dp(14)); header.setElevation(dp(5));
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(14),dp(10),dp(14),dp(2));root.addView(header,hp);
+        accountButton=new Button(this);accountButton.setVisibility(View.GONE);
+        LinearLayout brand = new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout heading=vertical();brand.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        TextView eyebrow = text("SELLER WORKSPACE",10,0xffc5d3ff,true);eyebrow.setLetterSpacing(0.13f);heading.addView(eyebrow);
-        TextView title = text("Label Master",28,Color.WHITE,true);heading.addView(title);
-        floatingLabel=new ImageView(this); floatingLabel.setImageResource(R.drawable.hero_label); floatingLabel.setPadding(dp(6),dp(6),dp(6),dp(6)); floatingLabel.setBackground(gradient(Color.WHITE,0xffbac8ff,15));floatingLabel.setElevation(dp(9));floatingLabel.setRotation(12f);brand.addView(floatingLabel,new LinearLayout.LayoutParams(dp(62),dp(66)));
+        TextView eyebrow = text("TRENDY SHEFINDS",9,0xffd9d7ff,true);eyebrow.setLetterSpacing(0.14f);heading.addView(eyebrow);
+        TextView title = text("Label Master",24,Color.WHITE,true);heading.addView(title);
+        TextView tagline=text("Fast label cropper & AWB tools for your marketplace orders.",11,0xffe6e6ff,false);tagline.setPadding(0,dp(4),dp(8),0);heading.addView(tagline);
+        FrameLayout heroWrap=new FrameLayout(this);brand.addView(heroWrap,new LinearLayout.LayoutParams(dp(94),dp(78)));
+        ImageView brandWatermark=new ImageView(this);brandWatermark.setImageResource(R.drawable.trendy_brand);brandWatermark.setScaleType(ImageView.ScaleType.FIT_CENTER);brandWatermark.setAlpha(.22f);heroWrap.addView(brandWatermark,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        floatingLabel=new ImageView(this); floatingLabel.setImageResource(R.drawable.hero_label); floatingLabel.setPadding(dp(5),dp(5),dp(5),dp(5)); floatingLabel.setBackground(gradient(0xffffffff,0xffdfe3ff,14));floatingLabel.setElevation(dp(8));floatingLabel.setRotation(10f);
+        FrameLayout.LayoutParams flp=new FrameLayout.LayoutParams(dp(52),dp(56),Gravity.END|Gravity.CENTER_VERTICAL);flp.rightMargin=dp(2);heroWrap.addView(floatingLabel,flp);
         floatingMotion=android.animation.ObjectAnimator.ofFloat(floatingLabel,"translationY",0f,-dp(4),0f);floatingMotion.setDuration(2200);floatingMotion.setRepeatCount(android.animation.ValueAnimator.INFINITE);floatingMotion.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-        TextView tagline=text("All marketplaces. One label solution.",13,0xffe2e7ff,false);tagline.setPadding(0,dp(12),0,0);header.addView(tagline);
         serverStatus=text("Connecting to server…",12,0xffdce5ff,true);serverStatus.setPadding(0,dp(10),0,0);header.addView(serverStatus);
         panel = vertical(); panel.setPadding(dp(18),dp(18),dp(18),dp(18)); panel.setBackground(round(Color.WHITE,24));panel.setElevation(dp(4));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1,-2); pl.setMargins(dp(14),dp(16),dp(14),dp(10)); root.addView(panel,pl);
@@ -123,10 +125,10 @@ public class MainActivity extends Activity {
         status = text("",14,MUTED,false); status.setPadding(0,dp(8),0,dp(6)); panel.addView(status); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         resultCard=vertical();resultCard.setPadding(dp(14),dp(14),dp(14),dp(14));resultCard.setBackground(gradient(0xffe6f8f0,0xfff1fff9,17));resultCard.setElevation(dp(2));
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);panel.addView(resultCard,rp);
-        resultCard.addView(text("PDF ready",19,GREEN,true));resultInfo=text("",13,MUTED,false);resultInfo.setPadding(0,dp(5),0,dp(8));resultCard.addView(resultInfo);
+        resultCard.addView(text("PDF Ready",19,GREEN,true));resultInfo=text("",13,MUTED,false);resultInfo.setPadding(0,dp(5),0,dp(8));resultCard.addView(resultInfo);
         save = button("Download PDF",GREEN); resultCard.addView(save,new LinearLayout.LayoutParams(-1,dp(54)));resultCard.setVisibility(View.GONE);save.setOnClickListener(v -> downloadPdf());
-        openDownload=button("Open downloaded PDF",PALE);resultCard.addView(openDownload,new LinearLayout.LayoutParams(-1,dp(48)));openDownload.setVisibility(View.GONE);openDownload.setOnClickListener(v->OpenPdfActivity.open(this,lastDownload));
-        TextView footer = text("Downloads / Label Master  •  Internet required. Print at actual size and verify barcodes before dispatch.",12,MUTED,false); footer.setPadding(dp(20),dp(8),dp(20),dp(20)); root.addView(footer);
+        openDownload=button("Open PDF",PALE);resultCard.addView(openDownload,new LinearLayout.LayoutParams(-1,dp(48)));openDownload.setVisibility(View.GONE);openDownload.setOnClickListener(v->OpenPdfActivity.open(this,lastDownload));
+        TextView footer = text("Downloads / Label Master  •  Download, tap notification, and open instantly.",12,MUTED,false); footer.setPadding(dp(20),dp(8),dp(20),dp(20)); root.addView(footer);
         setMode("crop");
         size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!busy&&output!=null&&!selectedSize().equals(outputSize))clearOutput();}});
         panel.setAlpha(0f);panel.setTranslationY(dp(10));panel.animate().alpha(1f).translationY(0).setDuration(240).start();
@@ -240,24 +242,21 @@ public class MainActivity extends Activity {
     }
     private void startProcessing(){
         if(busy||loginBusy)return;
-        if(session==null){showLogin();return;}
         if(inputUri==null){message("Choose an original shipping label PDF first.",true);return;}
-        clearOutput();final Uri uri=inputUri;final String m=selectedMarket(),md=mode,sz=selectedSize();final AccountStore.Session account=session;
+        clearOutput();final Uri uri=inputUri;final String m=selectedMarket(),md=mode,sz=selectedSize();
         setBusy(true);message("Preparing PDF…",false);
         worker.execute(()->{File local=null,result=null;try{
             local=File.createTempFile("input-",".pdf",getCacheDir());
             try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(local)){if(in==null)throw new IOException("Unable to open selected PDF.");copyLimited(in,out,MAX_INPUT,"PDF exceeds 30 MB.");}
-            result=send(local,m,md,sz,account.user,account.password);
+            result=send(local,m,md,sz,"","");
             final File completed=result;final long timestamp=System.currentTimeMillis();
             final String filename=m+"_"+md+"_labels_"+new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.ROOT).format(new Date(timestamp))+".pdf";
-            boolean recorded=false;try{historyStore.record(AccountStore.accountId(account.user),completed,filename,m,md,timestamp);recorded=true;}catch(Exception ignored){}
-            final boolean inHistory=recorded;
             runOnUiThread(()->{if(isFinishing()||isDestroyed()){completed.delete();return;}
                 output=completed;outputName=filename;outputMarket=m;outputMode=md;outputSize=sz;
-                setBusy(false);serverStatus.setText("●  Server connected");resultInfo.setText(outputName+"\n"+Formatter.formatFileSize(this,completed.length())+(inHistory?" • Saved in your history":" • History not saved; download this file"));
-                save.setText("Download PDF");resultCard.setVisibility(View.VISIBLE);resultCard.setAlpha(0f);resultCard.setTranslationY(dp(8));resultCard.animate().alpha(1f).translationY(0).setDuration(220).start();message(inHistory?"Processing complete. Tap Download PDF.":"Processing complete. History storage failed; download the PDF now.",!inHistory);scroll.post(()->scroll.smoothScrollTo(0,resultCard.getBottom()+panel.getTop()));
+                setBusy(false);serverStatus.setText("●  Server connected");resultInfo.setText(outputName+"\n"+Formatter.formatFileSize(this,completed.length())+" • Ready to download");
+                save.setText("Download PDF");resultCard.setVisibility(View.VISIBLE);resultCard.setAlpha(0f);resultCard.setTranslationY(dp(8));resultCard.animate().alpha(1f).translationY(0).setDuration(220).start();message("Processing complete. Tap Download PDF.",false);scroll.post(()->scroll.smoothScrollTo(0,resultCard.getBottom()+panel.getTop()));
             });
-        }catch(Exception ex){if(result!=null)result.delete();final String msg=ex instanceof java.net.SocketTimeoutException?"Server timed out. Try again after the Render service wakes up.":ex.getMessage();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;setBusy(false);if(ex instanceof LoginRequired){signOut();message("Session expired. Please sign in again.",true);}else message(msg==null?"Processing failed. Try again.":msg,true);});}
+        }catch(Exception ex){if(result!=null)result.delete();final String msg=ex instanceof java.net.SocketTimeoutException?"Server timed out. Try again after the Render service wakes up.":ex.getMessage();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;setBusy(false);message(msg==null?"Processing failed. Try again.":msg,true);});}
         finally{if(local!=null)local.delete();}});
     }
     private static final class LoginRequired extends IOException {LoginRequired(){super("Login required");}}
@@ -268,7 +267,7 @@ public class MainActivity extends Activity {
         HttpURLConnection conn=(HttpURLConnection)new URL(SERVER+"/api/process").openConnection();File result=null;boolean success=false;
         try{conn.setConnectTimeout(30000);conn.setReadTimeout(240000);conn.setInstanceFollowRedirects(false);conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);conn.setRequestProperty("Accept","application/pdf, application/json");if(!pass.isEmpty())conn.setRequestProperty("Authorization","Basic "+Base64.encodeToString((user+":"+pass).getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));conn.setFixedLengthStreamingMode(prefix.length+local.length()+suffix.length);
             stage("Uploading PDF…");try(OutputStream out=conn.getOutputStream();InputStream in=new FileInputStream(local)){out.write(prefix);copyLimited(in,out,MAX_INPUT,"PDF exceeds 30 MB.");out.write(suffix);}
-            stage("Processing on server…");int code=conn.getResponseCode();if(code==401)throw new LoginRequired();if(code!=200){String msg="Server error ("+code+").";try(InputStream err=conn.getErrorStream()){if(err!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[1024];int n;while(b.size()<16384&&(n=err.read(buf))!=-1)b.write(buf,0,n);JSONObject json=new JSONObject(b.toString("UTF-8"));msg=json.optString("error",msg);}}catch(Exception ignored){}throw new IOException(msg);}
+            stage("Processing on server…");int code=conn.getResponseCode();if(code!=200){String msg="Server error ("+code+").";try(InputStream err=conn.getErrorStream()){if(err!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[1024];int n;while(b.size()<16384&&(n=err.read(buf))!=-1)b.write(buf,0,n);JSONObject json=new JSONObject(b.toString("UTF-8"));msg=json.optString("error",msg);}}catch(Exception ignored){}throw new IOException(msg);}
             String type=conn.getContentType();if(type==null||!type.toLowerCase(Locale.ROOT).contains("application/pdf"))throw new IOException("Server did not return a PDF.");stage("Receiving processed PDF…");result=File.createTempFile("output-",".pdf",getCacheDir());try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(result)){copyLimited(in,out,MAX_OUTPUT,"Output exceeds the app's 100 MB limit.");}try(InputStream in=new FileInputStream(result)){byte[] signature=new byte[5];int off=0,n;while(off<5&&(n=in.read(signature,off,5-off))>0)off+=n;if(off!=5||!new String(signature,StandardCharsets.US_ASCII).equals("%PDF-"))throw new IOException("Invalid PDF response.");}success=true;return result;
         }finally{conn.disconnect();if(!success&&result!=null)result.delete();}
     }
@@ -283,7 +282,7 @@ public class MainActivity extends Activity {
         final File source=output;final String name=lastDownload==null?outputName:outputName.replace(".pdf","_"+System.currentTimeMillis()+".pdf");downloading=true;setBusy(true);message("Downloading to your phone…",false);
         worker.execute(()->{try{Uri uri=writeDownload(source,name);runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);lastDownload=uri;openDownload.setVisibility(View.VISIBLE);openDownload.setAlpha(0f);openDownload.animate().alpha(1f).setDuration(220).start();save.setText("Download again");message("Downloaded successfully • Downloads / Label Master",false);announceDownload(uri,name);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);message("Download failed. Check available storage and tap Download PDF to retry.",true);});}});
     }
-    private void createDownloadChannel(){if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel c=new NotificationChannel(CHANNEL,"PDF downloads",NotificationManager.IMPORTANCE_HIGH);c.setDescription("Tap to open your completed label PDFs");c.enableVibration(true);nm.createNotificationChannel(c);}}
+    private void createDownloadChannel(){if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel c=new NotificationChannel(CHANNEL,"PDF downloads",NotificationManager.IMPORTANCE_HIGH);c.setDescription("Tap to open your completed label PDFs");c.enableVibration(true);c.enableLights(true);c.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm.createNotificationChannel(c);}}
     private void announceDownload(Uri uri,String name){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             pendingNotification=uri;pendingNotificationName=name;
@@ -299,8 +298,20 @@ public class MainActivity extends Activity {
         Intent open=new Intent(this,OpenPdfActivity.class);open.setData(uri);open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);open.setClipData(android.content.ClipData.newRawUri("PDF",uri));
         PendingIntent pi=PendingIntent.getActivity(this,uri.toString().hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        n.setSmallIcon(R.drawable.ic_download_notification).setContentTitle("Label Master • PDF downloaded").setContentText("Tap to open your shipping labels").setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_STATUS).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-        nm.notify("pdf-"+uri,1,n.build());
+        n.setSmallIcon(R.drawable.ic_download_notification)
+                .setContentTitle("PDF downloaded successfully")
+                .setContentText("Tap to open your processed label PDF")
+                .setSubText("Label Master")
+                .setStyle(new Notification.BigTextStyle().bigText("Your processed label PDF is ready. Tap this notification to open it instantly."))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setPriority(Notification.PRIORITY_MAX)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .setOnlyAlertOnce(false)
+                .addAction(0,"Open PDF",pi);
+        nm.notify(uri.toString().hashCode(),n.build());
     }catch(Exception e){message("PDF saved. Download notification unavailable; tap Open downloaded PDF.",false);}}
     private Uri writeDownload(File source,String name)throws IOException{
         if(Build.VERSION.SDK_INT>=29){
