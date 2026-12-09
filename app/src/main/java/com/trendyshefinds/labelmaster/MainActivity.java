@@ -47,9 +47,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String SERVER = "https://label-master.onrender.com";
     private static final int PICK = 101, STORAGE = 103, NOTIFICATIONS = 104;
-    private static final String CHANNEL = "label_downloads_v4";
+    private static final String CHANNEL = "label_downloads_v7";
     private static final long MAX_INPUT = 30L * 1024 * 1024, MAX_OUTPUT = 100L * 1024 * 1024;
-    private static final int NAVY = 0xff101b39, BLUE = 0xff4a55e8, INK = 0xff172344, MUTED = 0xff52617a, BG = 0xffeff2fb, GREEN = 0xff087c65, PALE = 0xffe9edff;
+    private static final int NAVY = 0xff101b39, BLUE = 0xff6742d7, INK = 0xff28203c, MUTED = 0xff625b74, BG = 0xfff5f1fb, GREEN = 0xff087c65, PALE = 0xffe9edff;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout root, panel;
     private Spinner size;
@@ -59,19 +59,25 @@ public class MainActivity extends Activity {
     private FrameLayout screen;
     private ImageView floatingLabel;
     private android.animation.ObjectAnimator floatingMotion;
-    private Button crop, awb, pick, process, save, accountButton;
+    private Button crop, awb, pick, process, save;
     private TextView selected, notes, status, serverStatus;
     private LinearLayout resultCard;
     private TextView resultInfo;
     private ScrollView scroll;
     private boolean downloading;
-    private AccountStore accountStore;
+    private LinearLayout shell, navigation, otherPage;
+    private final java.util.ArrayList<TextView> navItems=new java.util.ArrayList<>();
+    private String activePage="home", historyDate=null, historyMarket="all";
+    private int historyRequest=0;
+    private android.content.SharedPreferences prefs;
+    private Uri resultUri;
+    private HistoryStore.Entry pendingHistoryDownload;
+    private int outputPages;
+    private Button previewButton, printButton, shareButton;
     private HistoryStore historyStore;
-    private AccountStore.Session session;
     private Uri pendingNotification, lastDownload;
     private String pendingNotificationName;
     private Button openDownload;
-    private boolean loginBusy;
     private ProgressBar progress;
     private Uri inputUri;
     private File output;
@@ -80,24 +86,24 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        accountStore=new AccountStore(this);historyStore=new HistoryStore(this);session=null;createDownloadChannel();
+        prefs=getSharedPreferences("label_master_v7",MODE_PRIVATE);historyStore=new HistoryStore(this);createDownloadChannel();
         ScrollView sc = new ScrollView(this); scroll = sc;
         sc.setVerticalScrollBarEnabled(false);
-        sc.setFillViewport(true); sc.setBackgroundColor(BG);
+        sc.setFillViewport(true); sc.setBackgroundColor(pageColor());
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
+        shell=vertical();shell.setBackgroundColor(pageColor());
+        shell.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 v.setPadding(i.left, i.top, i.right, i.bottom);
             } else { v.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom()); }
             return insets;
         });
-        sc.addView(root); screen=new FrameLayout(this); screen.addView(sc,new FrameLayout.LayoutParams(-1,-1)); setContentView(screen); root.requestApplyInsets();
+        sc.addView(root); shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1)); screen=new FrameLayout(this); screen.addView(shell,new FrameLayout.LayoutParams(-1,-1)); setContentView(screen); shell.requestApplyInsets();
         // Compact brand header: centered title and original transparent, animated logo.
         LinearLayout header = vertical(); header.setBackground(gradient(0xfffff0ef,0xffe8e5ff,22));
         header.setPadding(dp(10),dp(12),dp(10),dp(10)); header.setElevation(dp(3));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(14),dp(10),dp(14),dp(2));root.addView(header,hp);
-        accountButton=new Button(this);accountButton.setVisibility(View.GONE);
         LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);brand.setClipChildren(false);brand.setClipToPadding(false);
         header.addView(brand,new LinearLayout.LayoutParams(-1,-2));
         // Equal side widths keep the heading geometrically centered, not merely left-aligned.
@@ -131,13 +137,19 @@ public class MainActivity extends Activity {
         status = text("",14,MUTED,false); status.setPadding(0,dp(8),0,dp(6)); panel.addView(status); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         resultCard=vertical();resultCard.setPadding(dp(14),dp(14),dp(14),dp(14));resultCard.setBackground(gradient(0xffe6f8f0,0xfff1fff9,17));resultCard.setElevation(dp(2));
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);panel.addView(resultCard,rp);
-        resultCard.addView(text("PDF Ready",19,GREEN,true));resultInfo=text("",13,MUTED,false);resultInfo.setPadding(0,dp(5),0,dp(8));resultCard.addView(resultInfo);
+        TextView success=text("✓  Processing Successful!",19,GREEN,true);success.setGravity(Gravity.CENTER);resultCard.addView(success);resultInfo=text("",13,MUTED,false);resultInfo.setPadding(0,dp(5),0,dp(8));resultCard.addView(resultInfo);
         save = button("Download PDF",GREEN); resultCard.addView(save,new LinearLayout.LayoutParams(-1,dp(54)));resultCard.setVisibility(View.GONE);save.setOnClickListener(v -> downloadPdf());
         openDownload=button("Open PDF",PALE);resultCard.addView(openDownload,new LinearLayout.LayoutParams(-1,dp(48)));openDownload.setVisibility(View.GONE);openDownload.setOnClickListener(v->OpenPdfActivity.open(this,lastDownload));
+        LinearLayout resultActions=new LinearLayout(this);resultCard.addView(resultActions,new LinearLayout.LayoutParams(-1,-2));
+        previewButton=smallAction(resultActions,"Preview",()->OpenPdfActivity.open(this,resultUri));
+        printButton=smallAction(resultActions,"Print",()->printPdf(resultUri,outputName));
+        shareButton=smallAction(resultActions,"Share",()->sharePdf(resultUri));
+        otherPage=vertical();LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);op.setMargins(dp(14),dp(12),dp(14),dp(8));root.addView(otherPage,op);
         TextView footer = text("Downloads / Label Master  •  Download, tap notification, and open instantly.",12,MUTED,false); footer.setPadding(dp(20),dp(8),dp(20),dp(20)); root.addView(footer);
         setMode("crop");
         size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!busy&&output!=null&&!selectedSize().equals(outputSize))clearOutput();}});
         panel.setAlpha(0f);panel.setTranslationY(dp(10));panel.animate().alpha(1f).translationY(0).setDuration(240).start();
+        makeNavigation();switchPage("home");
         warmServer();
         if(state==null) showBrandSplash();
     }
@@ -145,7 +157,7 @@ public class MainActivity extends Activity {
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private GradientDrawable gradient(int a,int b,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(dp(radius));return d;}
-    private void skin(Button b,int color){boolean light=color==PALE;int end=color==BLUE?0xff3040bb:color==GREEN?0xff05604e:color;StateListDrawable states=new StateListDrawable();states.addState(new int[]{-android.R.attr.state_enabled},round(0xffb7bfd0,14));states.addState(new int[]{},gradient(color,end,14));b.setBackgroundTintList(null);b.setBackground(new RippleDrawable(ColorStateList.valueOf(light?0x244a55e8:0x30ffffff),states,round(Color.WHITE,14)));b.setTextColor(light?INK:Color.WHITE);b.setElevation(dp(light?1:4));}
+    private void skin(Button b,int color){boolean light=color==PALE;int end=color==BLUE?0xff5730b7:color==GREEN?0xff05604e:color==0xffa53d87?0xff842d82:color;StateListDrawable states=new StateListDrawable();states.addState(new int[]{-android.R.attr.state_enabled},round(0xffb7bfd0,14));states.addState(new int[]{},gradient(color,end,14));b.setBackgroundTintList(null);b.setBackground(new RippleDrawable(ColorStateList.valueOf(light?0x244a55e8:0x30ffffff),states,round(Color.WHITE,14)));b.setTextColor(light?INK:Color.WHITE);b.setElevation(dp(light?1:4));}
     private TextView text(String s,int sp,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));return t;}
     private Button button(String s,int color){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setPadding(dp(10),0,dp(10),0);skin(b,color);return b;}
     private void label(String s){TextView t=text(s,14,INK,true);t.setPadding(0,dp(12),0,0);panel.addView(t);}
@@ -176,96 +188,49 @@ public class MainActivity extends Activity {
     }
     private void showBrandSplash(){
         final FrameLayout overlay=new FrameLayout(this);overlay.setBackground(gradient(0xfffff6f4,0xffe9e6ff,0));overlay.setClickable(true);overlay.setFocusable(true);screen.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
-        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        shell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         LinearLayout brand=vertical();brand.setGravity(Gravity.CENTER);brand.setPadding(dp(20),dp(20),dp(20),dp(20));brand.setBackground(gradient(Color.WHITE,0xfffff7fb,30));brand.setElevation(dp(12));
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(Math.min(dp(300),getResources().getDisplayMetrics().widthPixels-dp(48)),-2,Gravity.CENTER);overlay.addView(brand,bp);
         ImageView original=new ImageView(this);original.setImageResource(R.drawable.trendy_brand);original.setScaleType(ImageView.ScaleType.FIT_CENTER);original.setContentDescription("Trendy SheFinds");brand.addView(original,new LinearLayout.LayoutParams(-1,dp(252)));
         TextView by=text("By Bharti Fashion",17,INK,true);by.setGravity(Gravity.CENTER);by.setPadding(0,dp(12),0,dp(8));brand.addView(by,new LinearLayout.LayoutParams(-1,-2));
         brand.setAlpha(0f);brand.setScaleX(.72f);brand.setScaleY(.72f);brand.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         scroll.setScaleX(.98f);scroll.setScaleY(.98f);
-        overlay.postDelayed(()->{if(isFinishing()||isDestroyed())return;brand.animate().scaleX(1.08f).scaleY(1.08f).setDuration(280).start();scroll.animate().scaleX(1f).scaleY(1f).setDuration(280).start();overlay.animate().alpha(0f).setDuration(280).withEndAction(()->{screen.removeView(overlay);root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);if(foreground)floatingMotion.start();}).start();},1100);
+        overlay.postDelayed(()->{if(isFinishing()||isDestroyed())return;brand.animate().scaleX(1.08f).scaleY(1.08f).setDuration(280).start();scroll.animate().scaleX(1f).scaleY(1f).setDuration(280).start();overlay.animate().alpha(0f).setDuration(280).withEndAction(()->{screen.removeView(overlay);shell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);if(foreground)floatingMotion.start();}).start();},1100);
     }
     private void updateMarket(){String m=selectedMarket();if(output!=null&&(!m.equals(outputMarket)||!mode.equals(outputMode)))clearOutput();if(m.equals("snapdeal")){options(size,new String[]{"4 × 6 inch","Original label size","A4 size"});size.setEnabled(!busy);}else if(m.equals("meesho")&&mode.equals("awb")){options(size,new String[]{"4 × 6 inch"});size.setEnabled(false);}else{options(size,new String[]{"Original label size"});size.setEnabled(false);}String n;switch(m){case "amazon":n="Extract SKU + Qty from invoice. Add bold text in safe blank space; remove invoice. Keep original label details.";break;case "flipkart":n="Accurately crop the shipping label; remove the invoice without changing original label details.";break;case "meesho":n=mode.equals("awb")?"Keep label and invoice. Add a medium enlarged AWB barcode below the invoice.":"Remove unnecessary exterior white space; keep label and invoice.";break;default:n=mode.equals("awb")?"Remove invoice and add an enlarged original courier AWB barcode.":"Crop the original shipping label and remove invoice pages.";}notes.setText(n);process.setText(mode.equals("awb")?"Paste AWB + Process PDF":m.equals("amazon")?"Add SKU + Qty & Process PDF":"Crop + Process PDF");}
     private String selectedSize(){Object o=size.getSelectedItem();String s=o==null?"":o.toString();return s.startsWith("4")?"4x6":s.startsWith("A4")?"a4":"original";}
     private void pickPdf(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/pdf");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivityForResult(i,PICK);}catch(Exception e){message("No PDF file picker is available on this phone.",true);}}
     private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()){String name=c.getString(0);if(name!=null)return name;}}catch(Exception ignored){}return "Shipping label.pdf";}
     private void message(String s,boolean error){status.setText(s);status.setTextColor(error?0xffa12b2b:MUTED);}
-    private void setBusy(boolean b){busy=b;for(View v:new View[]{crop,awb,pick,process,save,accountButton,openDownload})v.setEnabled(!b);for(View v:marketCards)v.setEnabled(!b);size.setEnabled(!b&&selectedMarket().equals("snapdeal"));progress.setVisibility(b?View.VISIBLE:View.GONE);}
-    private void clearOutput(){if(output!=null)output.delete();output=null;lastDownload=null;openDownload.setVisibility(View.GONE);resultCard.setVisibility(View.GONE);}
-    private void showAccount(){
-        if(busy||loginBusy)return;if(session==null){showLogin();return;}
-        LinearLayout body=vertical();body.setPadding(dp(20),dp(18),dp(20),dp(18));
-        TextView profile=text("●  "+session.user,22,INK,true);profile.setPadding(0,0,0,dp(6));body.addView(profile);
-        body.addView(text("Saved login • History on this phone",13,MUTED,false));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Your account").setView(body).setNegativeButton("Close",null).create();
-        Button history=button("▤   My label history",BLUE);body.addView(history,new LinearLayout.LayoutParams(-1,dp(52)));history.setOnClickListener(v->{dialog.dismiss();showHistory(null);});
-        Button notificationSettings=button("Notification settings",PALE);body.addView(notificationSettings,new LinearLayout.LayoutParams(-1,dp(48)));notificationSettings.setOnClickListener(v->{Intent i=new Intent(Build.VERSION.SDK_INT>=26?android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS:android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);if(Build.VERSION.SDK_INT>=26)i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());else i.setData(Uri.parse("package:"+getPackageName()));try{startActivity(i);}catch(Exception ignored){}});
-        Button logout=button("Sign out",PALE);body.addView(logout,new LinearLayout.LayoutParams(-1,dp(48)));logout.setOnClickListener(v->{dialog.dismiss();signOut();message("Signed out. Your local account history is retained.",false);});
-        dialog.show();animateIn(body);
-    }
-    private void animateIn(View v){v.setAlpha(0f);v.setTranslationY(dp(10));v.setScaleX(.98f);v.setScaleY(.98f);v.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
-    private void showLogin(){
-        if(busy||loginBusy||session!=null)return;
-        LinearLayout form=vertical();form.setPadding(dp(20),dp(12),dp(20),dp(14));
-        TextView sub=text("Sign in using your existing Label Master server ID. Your login is remembered securely on this phone.",14,MUTED,false);form.addView(sub);
-        EditText u=new EditText(this);u.setSingleLine(true);u.setHint("Username");u.setText("seller");u.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);u.setTypeface(Typeface.create("sans-serif",0));form.addView(u);
-        EditText p=new EditText(this);p.setSingleLine(true);p.setHint("Password");p.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);p.setSaveEnabled(false);p.setTypeface(Typeface.create("sans-serif",0));form.addView(p);
-        TextView feedback=text("",13,MUTED,false);form.addView(feedback);ProgressBar spin=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);spin.setIndeterminate(true);spin.setVisibility(View.GONE);form.addView(spin,new LinearLayout.LayoutParams(-1,dp(12)));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Welcome to Label Master").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Login",null).create();dialog.show();animateIn(form);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=u.getText().toString().trim(),secret=p.getText().toString();if(name.isEmpty()||name.contains(":")||secret.isEmpty()){feedback.setText("Enter your valid server username and password.");return;}
-            loginBusy=true;accountButton.setEnabled(false);dialog.setCancelable(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);u.setEnabled(false);p.setEnabled(false);spin.setVisibility(View.VISIBLE);feedback.setText("Verifying account…");
-            worker.execute(()->{try{verifyAccount(name,secret);AccountStore.Session next=new AccountStore.Session(name,secret);try{accountStore.save(next);}catch(Exception e){throw new IOException("Secure login storage is unavailable. Try again after restarting the app.");}
-                runOnUiThread(()->{if(isDestroyed()||isFinishing())return;session=next;loginBusy=false;accountButton.setEnabled(true);accountButton.setText("Account  ›");serverStatus.setText("●  Server connected");p.setText("");dialog.dismiss();message("Signed in. Your account is ready.",false);});
-            }catch(Exception e){final String error=e.getMessage();runOnUiThread(()->{if(isDestroyed()||isFinishing())return;loginBusy=false;accountButton.setEnabled(true);dialog.setCancelable(true);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);u.setEnabled(true);p.setEnabled(true);spin.setVisibility(View.GONE);feedback.setText(error==null?"Login failed. Try again.":error);});}});
-        });
-    }
-    private int authStatus(String user,String pass)throws IOException{
-        HttpURLConnection c=(HttpURLConnection)new URL(SERVER+"/").openConnection();try{c.setConnectTimeout(30000);c.setReadTimeout(90000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestMethod("GET");if(user!=null)c.setRequestProperty("Authorization","Basic "+Base64.encodeToString((user+":"+pass).getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));return c.getResponseCode();}finally{c.disconnect();}
-    }
-    private void verifyAccount(String user,String pass)throws IOException{
-        int challenge=authStatus(null,null);if(challenge==200)throw new IOException("Server login is not enabled. Set APP_USERNAME and APP_PASSWORD on Render first.");if(challenge!=401)throw new IOException("Server not ready ("+challenge+"). Try again.");int result=authStatus(user,pass);if(result==401||result==403)throw new IOException("Incorrect username or password.");if(result!=200)throw new IOException("Server login unavailable ("+result+").");
-    }
-    private void signOut(){revokeUriPermission(Uri.parse("content://"+getPackageName()+".pdfs/history"),Intent.FLAG_GRANT_READ_URI_PERMISSION);accountStore.clear();session=null;accountButton.setText("Login  ›");clearOutput();inputUri=null;selected.setText("No PDF selected");}
+    private void setBusy(boolean b){busy=b;for(View v:new View[]{crop,awb,pick,process,save,openDownload,previewButton,printButton,shareButton})v.setEnabled(!b);for(View v:marketCards)v.setEnabled(!b);size.setEnabled(!b&&selectedMarket().equals("snapdeal"));progress.setVisibility(b?View.VISIBLE:View.GONE);}
+    private void clearOutput(){if(output!=null)output.delete();output=null;lastDownload=null;resultUri=null;outputPages=0;openDownload.setVisibility(View.GONE);resultCard.setVisibility(View.GONE);}
     private String dateKey(long time){return new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(time));}
     private String marketName(String value){return value.length()==0?value:value.substring(0,1).toUpperCase(Locale.ROOT)+value.substring(1);}
-    private void showHistory(String filter){
-        if(session==null||busy)return;final String account=AccountStore.accountId(session.user);final String user=session.user;
-        LinearLayout body=vertical();body.setPadding(dp(16),dp(12),dp(16),dp(12));body.addView(text(user+" • History on this phone",13,MUTED,false));
-        LinearLayout filters=new LinearLayout(this);body.addView(filters);Button all=button("All dates",filter==null?BLUE:PALE),today=button("Today",dateKey(System.currentTimeMillis()).equals(filter)?BLUE:PALE),date=button("Choose date",PALE);for(Button b:new Button[]{all,today,date})filters.addView(b,new LinearLayout.LayoutParams(0,dp(46),1));
-        TextView summary=text("Loading your history…",13,MUTED,true);summary.setPadding(0,dp(10),0,dp(8));body.addView(summary);
-        ScrollView listScroll=new ScrollView(this);LinearLayout list=vertical();listScroll.addView(list);body.addView(listScroll,new LinearLayout.LayoutParams(-1,Math.min(dp(380),getResources().getDisplayMetrics().heightPixels/2)));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Label history").setView(body).setNegativeButton("Close",null).create();dialog.show();animateIn(body);
-        all.setOnClickListener(v->{dialog.dismiss();showHistory(null);});today.setOnClickListener(v->{dialog.dismiss();showHistory(dateKey(System.currentTimeMillis()));});date.setOnClickListener(v->{java.util.Calendar c=java.util.Calendar.getInstance();new DatePickerDialog(this,(picker,y,m,d)->{dialog.dismiss();showHistory(String.format(Locale.ROOT,"%04d-%02d-%02d",y,m+1,d));},c.get(java.util.Calendar.YEAR),c.get(java.util.Calendar.MONTH),c.get(java.util.Calendar.DAY_OF_MONTH)).show();});
-        worker.execute(()->{java.util.List<HistoryStore.Entry> entries=historyStore.entries(account);runOnUiThread(()->{if(isDestroyed()||!dialog.isShowing()||session==null||!user.equals(session.user))return;
-            int shown=0;String prev="";for(HistoryStore.Entry e:entries){String day=dateKey(e.time);if(filter!=null&&!filter.equals(day))continue;shown++;
-                if(!day.equals(prev)){TextView h=text(new SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(new Date(e.time)),15,BLUE,true);h.setPadding(0,dp(12),0,dp(5));list.addView(h);prev=day;}
-                LinearLayout card=vertical();card.setPadding(dp(12),dp(9),dp(12),dp(9));card.setBackground(gradient(0xffeef1ff,Color.WHITE,14));card.setElevation(dp(2));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(2),dp(4),dp(2),dp(7));list.addView(card,lp);
-                card.addView(text(marketName(e.market)+" • "+(e.mode.equals("awb")?"AWB Paste":"Label Cropper"),15,INK,true));card.addView(text(new SimpleDateFormat("hh:mm a",Locale.getDefault()).format(new Date(e.time))+" • "+Formatter.formatFileSize(this,e.bytes),12,MUTED,false));card.addView(text(e.name,12,MUTED,false));
-                LinearLayout actions=new LinearLayout(this);card.addView(actions);Button open=button("Open PDF",BLUE),remove=button("Delete",PALE);actions.addView(open,new LinearLayout.LayoutParams(0,dp(44),1));actions.addView(remove,new LinearLayout.LayoutParams(0,dp(44),1));
-                open.setOnClickListener(v->OpenPdfActivity.open(this,historyStore.uri(account,e.id)));remove.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Delete this history record?").setMessage("The private history copy will be removed. Any copy in Downloads stays on your phone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->{worker.execute(()->{historyStore.delete(account,e.id);runOnUiThread(()->{if(isDestroyed())return;dialog.dismiss();showHistory(filter);});});}).show());
-            }summary.setText(shown+" processed PDF"+(shown==1?"":"s")+(filter==null?" • All dates":" • "+filter));if(shown==0)list.addView(text("No processed PDFs for this date.",15,MUTED,false));
-        });});
-    }
+    private void animateIn(View v){v.setAlpha(0f);v.setTranslationY(dp(8));v.animate().alpha(1f).translationY(0).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
     private void startProcessing(){
-        if(busy||loginBusy)return;
+        if(busy)return;
         if(inputUri==null){message("Choose an original shipping label PDF first.",true);return;}
         clearOutput();final Uri uri=inputUri;final String m=selectedMarket(),md=mode,sz=selectedSize();
-        setBusy(true);message("Preparing PDF…",false);
+        setBusy(true);message("Preparing PDF…",false);final long started=android.os.SystemClock.elapsedRealtime();
         worker.execute(()->{File local=null,result=null;try{
             local=File.createTempFile("input-",".pdf",getCacheDir());
             try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(local)){if(in==null)throw new IOException("Unable to open selected PDF.");copyLimited(in,out,MAX_INPUT,"PDF exceeds 30 MB.");}
             result=send(local,m,md,sz,"","");
             final File completed=result;final long timestamp=System.currentTimeMillis();
             final String filename=m+"_"+md+"_labels_"+new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.ROOT).format(new Date(timestamp))+".pdf";
+            int pages=pageCount(completed);final int countedPages=pages;
+            String record=null;try{record=historyStore.recordLocal(completed,filename,m,md,timestamp,pages);}catch(Exception ignored){}
+            final String recordId=record;final long elapsed=android.os.SystemClock.elapsedRealtime()-started;
+            bumpProcessed(md,timestamp,pages);
             runOnUiThread(()->{if(isFinishing()||isDestroyed()){completed.delete();return;}
+                outputPages=countedPages;resultUri=recordId!=null?historyStore.localUri(recordId):cachePdfUri(completed);
                 output=completed;outputName=filename;outputMarket=m;outputMode=md;outputSize=sz;
-                setBusy(false);serverStatus.setText("●  Server connected");resultInfo.setText(outputName+"\n"+Formatter.formatFileSize(this,completed.length())+" • Ready to download");
-                save.setText("Download PDF");resultCard.setVisibility(View.VISIBLE);resultCard.setAlpha(0f);resultCard.setTranslationY(dp(8));resultCard.animate().alpha(1f).translationY(0).setDuration(220).start();message("Processing complete. Tap Download PDF.",false);scroll.post(()->scroll.smoothScrollTo(0,resultCard.getBottom()+panel.getTop()));
+                setBusy(false);serverStatus.setText("●  Server connected");resultInfo.setText(outputName+"\n"+Formatter.formatFileSize(this,completed.length())+" • "+(countedPages<0?"Page count unavailable":countedPages+" PDF pages")+"\nTime: "+String.format(Locale.ROOT,"%.1f s",elapsed/1000.0)+" • Completed"+(recordId==null?"\nHistory copy could not be saved; download now.":"\nSaved in local history"));
+                save.setText("Download PDF");resultCard.setVisibility(View.VISIBLE);resultCard.setAlpha(0f);resultCard.setTranslationY(dp(8));resultCard.animate().alpha(1f).translationY(0).setDuration(220).start();message("Processing complete. Tap Download PDF.",false);switchPage("labels");scroll.post(()->scroll.smoothScrollTo(0,resultCard.getBottom()+panel.getTop()));
             });
         }catch(Exception ex){if(result!=null)result.delete();final String msg=ex instanceof java.net.SocketTimeoutException?"Server timed out. Try again after the Render service wakes up.":ex.getMessage();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;setBusy(false);message(msg==null?"Processing failed. Try again.":msg,true);});}
         finally{if(local!=null)local.delete();}});
     }
-    private static final class LoginRequired extends IOException {LoginRequired(){super("Login required");}}
     private File send(File local,String m,String md,String sz,String user,String pass)throws IOException{
         String boundary="LabelMaster"+UUID.randomUUID().toString().replace("-","");
         String fields=field(boundary,"marketplace",m)+field(boundary,"mode",md)+field(boundary,"size",sz)+"--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shipping-label.pdf\"\r\nContent-Type: application/pdf\r\n\r\n";
@@ -286,15 +251,16 @@ public class MainActivity extends Activity {
         if(output==null||busy||downloading)return;
         if(Build.VERSION.SDK_INT<29&&checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},STORAGE);return;}
         final File source=output;final String name=lastDownload==null?outputName:outputName.replace(".pdf","_"+System.currentTimeMillis()+".pdf");downloading=true;setBusy(true);message("Downloading to your phone…",false);
-        worker.execute(()->{try{Uri uri=writeDownload(source,name);runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);lastDownload=uri;openDownload.setVisibility(View.VISIBLE);openDownload.setAlpha(0f);openDownload.animate().alpha(1f).setDuration(220).start();save.setText("Download again");message("Downloaded successfully • Downloads / Label Master",false);announceDownload(uri,name);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);message("Download failed. Check available storage and tap Download PDF to retry.",true);});}});
+        worker.execute(()->{try{Uri uri=writeDownload(source,name);bumpDownloads();runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);lastDownload=uri;openDownload.setVisibility(View.VISIBLE);openDownload.setAlpha(0f);openDownload.animate().alpha(1f).setDuration(220).start();save.setText("Download again");message("Downloaded successfully • Downloads / Label Master",false);announceDownload(uri,name);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed()||isFinishing())return;downloading=false;setBusy(false);message("Download failed. Check available storage and tap Download PDF to retry.",true);});}});
     }
     private void createDownloadChannel(){if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel c=new NotificationChannel(CHANNEL,"PDF downloads",NotificationManager.IMPORTANCE_HIGH);c.setDescription("Tap to open your completed label PDFs");c.enableVibration(true);c.enableLights(true);c.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm.createNotificationChannel(c);}}
     private void announceDownload(Uri uri,String name){
+        if(!prefs.getBoolean("notify",true))return;
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             pendingNotification=uri;pendingNotificationName=name;
             if(!getPreferences(MODE_PRIVATE).getBoolean("notification_asked",false)||shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)){
                 getPreferences(MODE_PRIVATE).edit().putBoolean("notification_asked",true).apply();requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);
-            }else message("PDF saved. Enable app notifications in Settings for download pop-ups, or tap Open downloaded PDF.",false);
+            }else {message("PDF saved. Enable app notifications in Settings for download pop-ups, or tap Open PDF.",false);toast("Enable notifications in Settings for download alerts.");}
             return;
         }
         postDownloadNotification(uri,name);
@@ -331,11 +297,57 @@ public class MainActivity extends Activity {
         }
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
-        if(request==STORAGE){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)downloadPdf();else message("Allow storage permission to download the PDF on this Android version.",true);}
+        if(request==STORAGE){HistoryStore.Entry e=pendingHistoryDownload;pendingHistoryDownload=null;if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED){if(e!=null)downloadHistory(e);else downloadPdf();}else toast("Storage permission is required to save a PDF on this Android version.");}
         if(request==NOTIFICATIONS){Uri uri=pendingNotification;String name=pendingNotificationName;pendingNotification=null;pendingNotificationName=null;if(uri!=null&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)postDownloadNotification(uri,name);else message("PDF saved. Notifications are off; tap Open downloaded PDF.",false);}
     }
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;clearOutput();inputUri=data.getData();selected.setText(displayName(inputUri));message("Ready to process.",false);}
     @Override protected void onStop(){foreground=false;if(floatingMotion!=null)floatingMotion.cancel();super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;if(floatingMotion!=null&&screen!=null&&screen.getChildCount()==1)floatingMotion.start();}
     @Override protected void onDestroy(){if(floatingMotion!=null)floatingMotion.cancel();if(downloading&&output!=null){final File pending=output;worker.execute(()->pending.delete());}else clearOutput();worker.shutdown();super.onDestroy();}
+    private int pageColor(){return prefs.getBoolean("rose",false)?0xfffff0f6:BG;}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    private void bumpProcessed(String md,long timestamp,int pages){synchronized(prefs){String key="day_"+dateKey(timestamp);android.content.SharedPreferences.Editor e=prefs.edit().putLong("processed",prefs.getLong("processed",0)+1).putLong(key,prefs.getLong(key,0)+1);if(md.equals("awb"))e.putLong("awb",prefs.getLong("awb",0)+1);if(pages>=0)e.putLong("pages",prefs.getLong("pages",0)+pages);e.apply();}}
+    private void bumpDownloads(){synchronized(prefs){prefs.edit().putLong("downloads",prefs.getLong("downloads",0)+1).apply();}}
+    private int pageCount(File f){try(android.graphics.pdf.PdfRenderer renderer=new android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(f,android.os.ParcelFileDescriptor.MODE_READ_ONLY))){return renderer.getPageCount();}catch(Exception e){return -1;}}
+    private Uri cachePdfUri(File f){return new Uri.Builder().scheme("content").authority(getPackageName()+".pdfs").appendPath("cache").appendPath(f.getName()).build();}
+    private void makeNavigation(){
+        navigation=new LinearLayout(this);navigation.setGravity(Gravity.CENTER);navigation.setPadding(dp(4),dp(6),dp(4),dp(6));navigation.setBackground(round(Color.WHITE,18));navigation.setElevation(dp(6));shell.addView(navigation,new LinearLayout.LayoutParams(-1,dp(70)));
+        String[] keys={"home","labels","history","tools","settings"};String[] names={"Home","Labels","History","Tools","Settings"};int[] icons={R.drawable.nav_home,R.drawable.nav_labels,R.drawable.nav_history,R.drawable.nav_tools,R.drawable.nav_settings};
+        for(int i=0;i<keys.length;i++){final String key=keys[i];TextView n=text(names[i],11,MUTED,true);n.setGravity(Gravity.CENTER);android.graphics.drawable.Drawable icon=getDrawable(icons[i]).mutate();icon.setBounds(0,0,dp(23),dp(23));icon.setTint(MUTED);n.setCompoundDrawables(null,icon,null,null);n.setCompoundDrawablePadding(dp(3));n.setPadding(0,dp(6),0,dp(6));n.setContentDescription(names[i]);n.setClickable(true);n.setFocusable(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(2),0,dp(2),0);navigation.addView(n,lp);navItems.add(n);n.setOnClickListener(v->switchPage(key));}
+    }
+    private void switchPage(String page){
+        if(busy&&!page.equals("labels")){toast("Please finish processing or downloading first.");return;}
+        activePage=page;String[] keys={"home","labels","history","tools","settings"};for(int i=0;i<navItems.size();i++){TextView n=navItems.get(i);boolean on=page.equals(keys[i]);n.setBackground(round(on?0xffe9ddff:Color.WHITE,13));n.setTextColor(on?BLUE:MUTED);android.graphics.drawable.Drawable icon=n.getCompoundDrawables()[1];if(icon!=null)icon.setTint(on?BLUE:MUTED);n.setSelected(on);}
+        historyRequest++;boolean labels=page.equals("labels");panel.setVisibility(labels?View.VISIBLE:View.GONE);otherPage.setVisibility(labels?View.GONE:View.VISIBLE);otherPage.removeAllViews();
+        switch(page){case "home":renderHome();break;case "history":renderHistory();break;case "tools":renderTools();break;case "settings":renderSettings();break;default:break;}
+        scroll.scrollTo(0,0);animateIn(labels?panel:otherPage);
+    }
+    private void heading(LinearLayout parent,String title,String sub){TextView h=text(title,21,INK,true);h.setPadding(0,dp(4),0,dp(4));parent.addView(h);TextView t=text(sub,13,MUTED,false);t.setPadding(0,0,0,dp(9));parent.addView(t);}
+    private LinearLayout section(LinearLayout parent,int color){LinearLayout c=vertical();c.setBackground(round(color,17));c.setElevation(dp(2));c.setPadding(dp(14),dp(12),dp(14),dp(12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(2),dp(5),dp(2),dp(5));parent.addView(c,lp);return c;}
+    private Button smallAction(LinearLayout row,String title,Runnable task){Button b=button(title,PALE);b.setTextSize(12);b.setPadding(dp(3),0,dp(3),0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1);lp.setMargins(dp(2),dp(4),dp(2),0);row.addView(b,lp);b.setOnClickListener(v->task.run());return b;}
+    private void action(LinearLayout parent,String title,Runnable r){Button b=button(title,PALE);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.setMargins(0,dp(4),0,dp(4));parent.addView(b,lp);b.setOnClickListener(v->r.run());}
+    private void renderHome(){
+        heading(otherPage,"Seller Dashboard","Your activity on this phone • since V7");
+        String[] titles={"PDFs processed","Today's PDFs","AWB PDFs","PDF downloads"};long[] values={prefs.getLong("processed",0),prefs.getLong("day_"+dateKey(System.currentTimeMillis()),0),prefs.getLong("awb",0),prefs.getLong("downloads",0)};int[] colors={0xffeee5ff,0xffdef6ec,0xffffecd9,0xfffce4f0};
+        for(int i=0;i<4;i+=2){LinearLayout row=new LinearLayout(this);otherPage.addView(row);for(int j=i;j<i+2;j++){LinearLayout c=vertical();c.setBackground(round(colors[j],16));c.setPadding(dp(14),dp(12),dp(12),dp(12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(c,lp);c.addView(text(String.valueOf(values[j]),25,INK,true));c.addView(text(titles[j],12,MUTED,false));}}
+        LinearLayout detail=section(otherPage,Color.WHITE);detail.addView(text(prefs.getLong("pages",0)+" output PDF pages",16,BLUE,true));detail.addView(text("Page count includes any retained invoice pages; it is not an order count.",12,MUTED,false));
+        heading(otherPage,"Quick actions","Choose a tool to start processing");LinearLayout row=new LinearLayout(this);otherPage.addView(row);Button a=button("Label Cropper",BLUE),b=button("AWB Paste",0xffa53d87);for(Button x:new Button[]{a,b}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(62),1);lp.setMargins(dp(3),0,dp(3),0);row.addView(x,lp);}a.setOnClickListener(v->{setMode("crop");switchPage("labels");});b.setOnClickListener(v->{setMode("awb");switchPage("labels");});
+        heading(otherPage,"Supported marketplaces", "Tap to open label processing");int[] logos={R.drawable.amazon_logo,R.drawable.flipkart_logo,R.drawable.meesho_logo,R.drawable.snapdeal_logo};String[] markets={"amazon","flipkart","meesho","snapdeal"};for(int i=0;i<4;i+=2){LinearLayout rr=new LinearLayout(this);otherPage.addView(rr);for(int j=i;j<i+2;j++){final String m=markets[j];ImageView im=new ImageView(this);im.setImageResource(logos[j]);im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setPadding(dp(9),dp(8),dp(9),dp(8));im.setBackground(round(Color.WHITE,13));im.setContentDescription(marketName(m));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(58),1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));rr.addView(im,lp);im.setOnClickListener(v->{marketplace=m;setMode("crop");updateMarket();switchPage("labels");});}}
+    }
+    private void renderHistory(){
+        heading(otherPage,"Label History","Processed PDFs stored privately on this phone.");
+        LinearLayout dates=new LinearLayout(this);otherPage.addView(dates);smallAction(dates,historyDate==null?"All dates ✓":"All dates",()->{historyDate=null;switchPage("history");});smallAction(dates,"Today",()->{historyDate=dateKey(System.currentTimeMillis());switchPage("history");});smallAction(dates,"Choose date",()->{java.util.Calendar c=java.util.Calendar.getInstance();new DatePickerDialog(this,(v,y,m,day)->{historyDate=String.format(Locale.ROOT,"%04d-%02d-%02d",y,m+1,day);switchPage("history");},c.get(java.util.Calendar.YEAR),c.get(java.util.Calendar.MONTH),c.get(java.util.Calendar.DAY_OF_MONTH)).show();});
+        if(historyDate!=null)otherPage.addView(text("Date: "+historyDate,13,BLUE,true));Spinner filter=new Spinner(this);String[] markets={"all","amazon","flipkart","meesho","snapdeal"};options(filter,new String[]{"All marketplaces","Amazon","Flipkart","Meesho","Snapdeal"});for(int i=0;i<markets.length;i++)if(markets[i].equals(historyMarket))filter.setSelection(i);otherPage.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!historyMarket.equals(markets[pos])){historyMarket=markets[pos];switchPage("history");}}});
+        final LinearLayout list=vertical();otherPage.addView(list);list.addView(text("Loading history…",14,MUTED,false));final int request=++historyRequest;final String day=historyDate,market=historyMarket;
+        worker.execute(()->{java.util.List<HistoryStore.Entry> rows=historyStore.entries(HistoryStore.LOCAL);runOnUiThread(()->{if(isDestroyed()||isFinishing()||request!=historyRequest||!activePage.equals("history"))return;list.removeAllViews();String prev="";int count=0;for(HistoryStore.Entry e:rows){String d=dateKey(e.time);if(day!=null&&!day.equals(d)||!market.equals("all")&&!market.equals(e.market))continue;count++;if(!d.equals(prev)){list.addView(text(d,14,BLUE,true));prev=d;}LinearLayout c=section(list,Color.WHITE);c.addView(text(marketName(e.market)+" • "+(e.mode.equals("awb")?"AWB Paste":"Label Cropper"),15,INK,true));c.addView(text(e.name,12,MUTED,false));c.addView(text((e.pages>=0?e.pages+" pages • ":"")+Formatter.formatFileSize(this,e.bytes)+" • "+new SimpleDateFormat("hh:mm a",Locale.getDefault()).format(new Date(e.time)),12,MUTED,false));Uri uri=historyStore.localUri(e.id);LinearLayout r=new LinearLayout(this);c.addView(r);smallAction(r,"Open PDF",()->OpenPdfActivity.open(this,uri));smallAction(r,"Share",()->sharePdf(uri));LinearLayout r2=new LinearLayout(this);c.addView(r2);smallAction(r2,"Download",()->downloadHistory(e));smallAction(r2,"Delete",()->new AlertDialog.Builder(this).setTitle("Delete history copy?").setMessage("Files in Downloads are not deleted.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->{worker.execute(()->{historyStore.delete(HistoryStore.LOCAL,e.id);runOnUiThread(()->{if(isDestroyed())return;if(uri.equals(resultUri)&&output!=null)resultUri=cachePdfUri(output);if(activePage.equals("history"))switchPage("history");});});}).show());}if(count==0)list.addView(text("No matching PDFs yet. Process a PDF in Labels to get started.",14,MUTED,false));});});
+    }
+    private void downloadHistory(HistoryStore.Entry e){if(busy)return;if(Build.VERSION.SDK_INT<29&&checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){pendingHistoryDownload=e;requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},STORAGE);return;}setBusy(true);toast("Saving PDF…");worker.execute(()->{try{String name=e.name.replace(".pdf","_"+System.currentTimeMillis()+".pdf");Uri uri=writeDownload(historyStore.pdf(HistoryStore.LOCAL,e.id),name);bumpDownloads();runOnUiThread(()->{if(isDestroyed())return;setBusy(false);toast("PDF saved in Downloads / Label Master");announceDownload(uri,name);});}catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){setBusy(false);toast("Download failed. Check storage or the history file.");}});}});}
+    private void sharePdf(Uri uri){if(uri==null)return;try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,uri);i.setClipData(android.content.ClipData.newRawUri("PDF",uri));i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share PDF"));}catch(Exception e){toast("Unable to share this PDF.");}}
+    private void printPdf(Uri uri,String name){if(uri==null)return;try{android.print.PrintManager pm=(android.print.PrintManager)getSystemService(PRINT_SERVICE);if(pm==null){toast("No Android print service available.");return;}pm.print(name,new android.print.PrintDocumentAdapter(){@Override public void onLayout(android.print.PrintAttributes oldA,android.print.PrintAttributes newA,android.os.CancellationSignal c,LayoutResultCallback cb,Bundle extras){if(c.isCanceled()){cb.onLayoutCancelled();return;}cb.onLayoutFinished(new android.print.PrintDocumentInfo.Builder(name).setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(),!newA.equals(oldA));}@Override public void onWrite(android.print.PageRange[] requested,android.os.ParcelFileDescriptor dest,android.os.CancellationSignal c,WriteResultCallback cb){new Thread(()->{try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new android.os.ParcelFileDescriptor.AutoCloseOutputStream(dest)){if(in==null)throw new IOException();byte[] buf=new byte[65536];int n;while(!c.isCanceled()&&(n=in.read(buf))!=-1)out.write(buf,0,n);if(c.isCanceled())cb.onWriteCancelled();else cb.onWriteFinished(new android.print.PageRange[]{android.print.PageRange.ALL_PAGES});}catch(Exception e){cb.onWriteFailed("Unable to read PDF");}},"label-print").start();}},new android.print.PrintAttributes.Builder().build());}catch(Exception e){toast("Print unavailable. Check your Android print service.");}}
+    private void renderTools(){heading(otherPage,"Seller Tools","Utilities and upcoming seller modules");LinearLayout c=section(otherPage,0xffeee5ff);c.addView(text("Available now",15,BLUE,true));action(c,"SKU Generator",()->skuTool());action(c,"Profit Calculator",()->profitTool());LinearLayout next=section(otherPage,Color.WHITE);next.addView(text("Next development modules",16,INK,true));String[] planned={"Barcode Scanner • Barcode Maker","PDF Merger • PDF Splitter","Smart Packing • Today's Pick List","Returns Dashboard • Dispatch Manager","Inventory Manager • Daily Business Report","Product Sticker Designer"};for(String t:planned){TextView v=text(t+"  ·  Planned",13,MUTED,false);v.setPadding(0,dp(8),0,dp(8));next.addView(v);}}
+    private EditText fieldInput(LinearLayout form,String hint,boolean number){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setTextSize(14);e.setTypeface(Typeface.DEFAULT);if(number)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);form.addView(e,new LinearLayout.LayoutParams(-1,-2));return e;}
+    private void skuTool(){LinearLayout f=vertical();f.setPadding(dp(18),dp(8),dp(18),dp(8));EditText prefix=fieldInput(f,"Product prefix (e.g. WN_SP_ALS)",false),pack=fieldInput(f,"Pack quantity (e.g. 1)",true),color=fieldInput(f,"Color code (e.g. SB)",false);TextView result=text("",15,BLUE,true);f.addView(result);action(f,"Generate SKU",()->{String p=prefix.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+","_").replaceAll("^_+|_+$","");String c=color.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+","_").replaceAll("^_+|_+$","");try{int q=Integer.parseInt(pack.getText().toString());if(p.isEmpty()||c.isEmpty()||q<=0)throw new Exception();result.setText(p+"_P"+q+"_"+c);}catch(Exception e){result.setText("Enter prefix, positive whole pack quantity and color.");}});action(f,"Copy SKU",()->{String r=result.getText().toString();if(r.matches("[A-Z0-9_]+")){android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("SKU",r));toast("SKU copied");}});new AlertDialog.Builder(this).setTitle("SKU Generator").setView(f).setPositiveButton("Close",null).show();}
+    private void profitTool(){LinearLayout f=vertical();f.setPadding(dp(18),dp(8),dp(18),dp(8));EditText[] vals=new EditText[7];String[] names={"Sale revenue (₹)","Purchase cost (₹)","Marketplace fees (₹)","Ads cost (₹)","Shipping cost (₹)","Packing cost (₹)","Return / other cost (₹)"};for(int i=0;i<vals.length;i++)vals[i]=fieldInput(f,names[i],true);TextView res=text("Enter amounts on a consistent tax basis.",14,MUTED,false);f.addView(res);action(f,"Calculate",()->{try{java.math.BigDecimal sale=new java.math.BigDecimal(vals[0].getText().toString());if(sale.signum()<0)throw new Exception();java.math.BigDecimal profit=sale;for(int i=1;i<vals.length;i++){String a=vals[i].getText().toString();java.math.BigDecimal n=a.isEmpty()?java.math.BigDecimal.ZERO:new java.math.BigDecimal(a);if(n.signum()<0)throw new Exception();profit=profit.subtract(n);}String margin=sale.signum()==0?"N/A":profit.multiply(java.math.BigDecimal.valueOf(100)).divide(sale,2,java.math.RoundingMode.HALF_UP)+"%";res.setText("Net "+(profit.signum()<0?"loss":"profit")+": ₹"+profit.setScale(2,java.math.RoundingMode.HALF_UP)+"\nMargin: "+margin+"\nEstimate from entered costs only.");}catch(Exception e){res.setText("Enter valid nonnegative amounts; sale revenue is required.");}});ScrollView sc=new ScrollView(this);sc.addView(f);new AlertDialog.Builder(this).setTitle("Profit Calculator").setView(sc).setPositiveButton("Close",null).show();}
+    private void renderSettings(){heading(otherPage,"Settings","Customize Label Master");LinearLayout c=section(otherPage,Color.WHITE);Switch rose=new Switch(this);rose.setText("Rose background (pastel)");rose.setTextColor(INK);rose.setChecked(prefs.getBoolean("rose",false));c.addView(rose);rose.setOnCheckedChangeListener((b,on)->{prefs.edit().putBoolean("rose",on).apply();scroll.setBackgroundColor(pageColor());shell.setBackgroundColor(pageColor());});Switch notify=new Switch(this);notify.setText("Download notifications");notify.setTextColor(INK);notify.setChecked(prefs.getBoolean("notify",true));c.addView(notify);notify.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean("notify",on).apply());action(c,"Android notification settings",()->{try{Intent i=new Intent(Build.VERSION.SDK_INT>=26?android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS:android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);if(Build.VERSION.SDK_INT>=26)i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());else i.setData(Uri.parse("package:"+getPackageName()));startActivity(i);}catch(Exception e){toast("Open phone Settings → Apps → Label Master.");}});action(c,"Download settings",()->new AlertDialog.Builder(this).setTitle("Download location").setMessage("PDFs save to Downloads / Label Master. History copies are separate and private to the app.").setPositiveButton("OK",null).show());action(c,"Printer settings",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_PRINT_SETTINGS));}catch(Exception e){toast("Open Android Settings and search for Printing.");}});action(c,"About Label Master",()->new AlertDialog.Builder(this).setTitle("Label Master 7.0").setMessage("Trendy SheFinds\nBy Bharti Fashion\n\nUses your existing Render label server. No login. Local history is removed when app data is cleared or the app is uninstalled. Download important PDFs first. Backup / Restore is planned.").setPositiveButton("OK",null).show());}
+    @Override public void onBackPressed(){if(!activePage.equals("home")&&!busy){switchPage("home");}else super.onBackPressed();}
 }

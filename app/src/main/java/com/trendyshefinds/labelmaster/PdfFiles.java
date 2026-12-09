@@ -16,7 +16,9 @@ public final class PdfFiles extends ContentProvider {
     private File resolve(Uri uri)throws FileNotFoundException{
         List<String> p=uri.getPathSegments();File file;
         if(p.size()==3&&p.get(0).equals("history")){
-            try{AccountStore.Session s=new AccountStore(getContext()).load();if(s==null||!AccountStore.accountId(s.user).equals(p.get(1)))throw new FileNotFoundException("Sign in to this account");file=new HistoryStore(getContext()).pdf(p.get(1),p.get(2));}catch(RuntimeException e){throw new FileNotFoundException();}
+            try{if(!HistoryStore.LOCAL.equals(p.get(1)))throw new FileNotFoundException("Not a local history record");file=new HistoryStore(getContext()).pdf(p.get(1),p.get(2));}catch(RuntimeException e){throw new FileNotFoundException();}
+        }else if(p.size()==2&&p.get(0).equals("cache")&&p.get(1).matches("output-[a-zA-Z0-9_-]+\\.pdf")){
+            file=new File(getContext().getCacheDir(),p.get(1));
         }else if(p.size()==2&&p.get(0).equals("download")&&p.get(1).matches("[a-zA-Z0-9_-]+\\.pdf")){
             file=new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Label Master"),p.get(1));
         }else throw new FileNotFoundException();
