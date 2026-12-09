@@ -21,11 +21,11 @@ public final class PdfFiles extends ContentProvider {
             file=new File(getContext().getCacheDir(),p.get(1));
         }else if(p.size()==2&&p.get(0).equals("download")&&p.get(1).matches("[a-zA-Z0-9_-]+\\.pdf")){
             file=new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Label Master"),p.get(1));
-        }else throw new FileNotFoundException();
+        }else if(p.size()==3&&p.get(0).equals("media")){file=SellerMedia.resolve(getContext(),p.get(1),p.get(2));}else throw new FileNotFoundException();
         if(!file.isFile())throw new FileNotFoundException();return file;
     }
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{if(!"r".equals(mode))throw new FileNotFoundException();return ParcelFileDescriptor.open(resolve(uri),ParcelFileDescriptor.MODE_READ_ONLY);}
-    @Override public String getType(Uri uri){return "application/pdf";}
+    @Override public String getType(Uri uri){List<String> p=uri.getPathSegments();if(p.size()==3&&p.get(0).equals("media"))return SellerMedia.mime(p.get(2));return "application/pdf";}
     @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String order){try{File f=resolve(uri);String[] cols=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;MatrixCursor c=new MatrixCursor(cols);Object[] row=new Object[cols.length];for(int i=0;i<cols.length;i++){if(OpenableColumns.DISPLAY_NAME.equals(cols[i]))row[i]=f.getName();else if(OpenableColumns.SIZE.equals(cols[i]))row[i]=f.length();}c.addRow(row);return c;}catch(FileNotFoundException e){return null;}}
     @Override public Uri insert(Uri uri,ContentValues values){throw new UnsupportedOperationException();}
     @Override public int update(Uri uri,ContentValues values,String s,String[] a){throw new UnsupportedOperationException();}

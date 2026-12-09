@@ -255,7 +255,7 @@ public class MainActivity extends Activity {
             batchPrefix="";stage("Combining processed labels…");
             com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
             com.tom_roush.pdfbox.multipdf.PDFMergerUtility merge=new com.tom_roush.pdfbox.multipdf.PDFMergerUtility();
-            for(File f:completed)merge.addSource(f);combined=File.createTempFile("bulk-output-",".pdf",getCacheDir());merge.setDestinationFileName(combined.getAbsolutePath());merge.mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly());
+            for(File f:completed)merge.addSource(f);combined=File.createTempFile("output-bulk-",".pdf",getCacheDir());merge.setDestinationFileName(combined.getAbsolutePath());merge.mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly());
             if(combined.length()==0||combined.length()>MAX_OUTPUT||pageCount(combined)!=totalPages)throw new IOException("Combined PDF failed size or page-count verification.");
             ok=true;return combined;
         }finally{batchPrefix="";for(File f:completed)f.delete();if(!ok&&combined!=null)combined.delete();}
