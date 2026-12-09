@@ -23,6 +23,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Verify seller validation and marketplace hints
+        run: |
+          mkdir -p "$RUNNER_TEMP/label-checks"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/label-checks" app/src/main/java/com/trendyshefinds/labelmaster/SellerRules.java app/src/main/java/com/trendyshefinds/labelmaster/MarketHint.java checks/SellerCoreChecks.java
+          java -cp "$RUNNER_TEMP/label-checks" com.trendyshefinds.labelmaster.SellerCoreChecks
+
       - name: Check Android SDK
         run: |
           echo "Android SDK: $ANDROID_HOME"

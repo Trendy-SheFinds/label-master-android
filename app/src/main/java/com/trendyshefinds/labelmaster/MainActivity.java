@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     private Button openDownload;
     private ProgressBar progress;
     private final java.util.ArrayList<Uri> inputUris=new java.util.ArrayList<>();
-    private volatile String batchPrefix="";
+    private volatile String batchPrefix="";private Button detectMarket;
     private File output;
     private String outputName, outputSize, outputMarket, outputMode, mode = "crop";
     private boolean busy, foreground;
@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
         label("01   Select marketplace"); marketGrid=vertical(); panel.addView(marketGrid,new LinearLayout.LayoutParams(-1,-2));
         label("02   Output size"); size = new Spinner(this,Spinner.MODE_DROPDOWN); size.setBackgroundTintList(ColorStateList.valueOf(0xff8291c9));size.setPadding(dp(10),0,dp(10),0);panel.addView(size,new LinearLayout.LayoutParams(-1,dp(50)));
         label("03   Original shipping label PDFs"); pick = button("↑   Choose PDF(s)",PALE); GradientDrawable upload=round(0xfff7f8ff,16);upload.setStroke(dp(1),0xff8595dc,dp(5),dp(4));pick.setBackground(upload); panel.addView(pick,new LinearLayout.LayoutParams(-1,dp(72))); pick.setOnClickListener(v -> pickPdf());
-        selected = text("No PDF selected",13,MUTED,false); selected.setPadding(0,dp(8),0,dp(6)); panel.addView(selected);
+        selected = text("No PDF selected",13,MUTED,false); selected.setPadding(0,dp(8),0,dp(6)); panel.addView(selected);detectMarket=button("Suggest marketplace from PDF",PALE);panel.addView(detectMarket,new LinearLayout.LayoutParams(-1,dp(46)));detectMarket.setOnClickListener(v->suggestMarket());
         notes = text("",13,INK,false); notes.setBackground(round(0xfff0f3ff,12)); notes.setPadding(dp(12),dp(12),dp(12),dp(12)); panel.addView(notes);
         process = button("Process PDF",BLUE); LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1,dp(54)); pp.topMargin=dp(12); panel.addView(process,pp); process.setOnClickListener(v -> startProcessing());
         progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setIndeterminateTintList(ColorStateList.valueOf(BLUE)); progress.setVisibility(View.GONE); panel.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));
@@ -203,11 +203,35 @@ public class MainActivity extends Activity {
     private void pickPdf(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivityForResult(i,PICK);}catch(Exception e){message("No PDF file picker is available on this phone.",true);}}
     private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()){String name=c.getString(0);if(name!=null)return name;}}catch(Exception ignored){}return "Shipping label.pdf";}
     private void message(String s,boolean error){status.setText(s);status.setTextColor(error?0xffa12b2b:MUTED);}
-    private void setBusy(boolean b){busy=b;for(View v:new View[]{crop,awb,pick,process,save,openDownload,previewButton,printButton,shareButton})v.setEnabled(!b);for(View v:marketCards)v.setEnabled(!b);size.setEnabled(!b&&selectedMarket().equals("snapdeal"));progress.setVisibility(b?View.VISIBLE:View.GONE);}
+    private void setBusy(boolean b){busy=b;for(View v:new View[]{crop,awb,pick,detectMarket,process,save,openDownload,previewButton,printButton,shareButton})v.setEnabled(!b);for(View v:marketCards)v.setEnabled(!b);size.setEnabled(!b&&selectedMarket().equals("snapdeal"));progress.setVisibility(b?View.VISIBLE:View.GONE);}
     private void clearOutput(){if(output!=null)output.delete();output=null;lastDownload=null;resultUri=null;outputPages=0;openDownload.setVisibility(View.GONE);resultCard.setVisibility(View.GONE);}
     private String dateKey(long time){return new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(time));}
     private String marketName(String value){return value.length()==0?value:value.substring(0,1).toUpperCase(Locale.ROOT)+value.substring(1);}
     private void animateIn(View v){v.setAlpha(0f);v.setTranslationY(dp(8));v.animate().alpha(1f).translationY(0).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
+    private void suggestMarket(){
+        if(busy)return;if(inputUris.isEmpty()){message("Choose original label PDF(s) first.",true);return;}
+        final java.util.ArrayList<Uri> uris=new java.util.ArrayList<>(inputUris);setBusy(true);message("Checking marketplace text locally…",false);
+        worker.execute(()->{String guess=null,problem=null;try{
+            long total=0;com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+            for(int i=0;i<uris.size();i++){
+                File local=File.createTempFile("detect-",".pdf",getCacheDir());try{
+                    try(InputStream in=getContentResolver().openInputStream(uris.get(i));OutputStream out=new FileOutputStream(local)){if(in==null)throw new IOException("Unable to open PDF");copyLimited(in,out,Math.min(MAX_INPUT,MAX_OUTPUT-total),"PDF selection exceeds size limits.");}
+                    total+=local.length();
+                    String found;try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(local,com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())){
+                        if(doc.isEncrypted()||doc.getNumberOfPages()==0)throw new IOException("Cannot inspect encrypted or empty PDF.");
+                        com.tom_roush.pdfbox.text.PDFTextStripper reader=new com.tom_roush.pdfbox.text.PDFTextStripper();reader.setStartPage(1);reader.setEndPage(Math.min(3,doc.getNumberOfPages()));found=MarketHint.suggest(reader.getText(doc));
+                    }
+                    if(found==null){problem="No reliable marketplace hint for file "+(i+1)+". Select manually.";break;}
+                    if(guess!=null&&!guess.equals(found)){problem="Different marketplaces detected. Process each marketplace separately.";break;}guess=found;
+                }finally{local.delete();}
+            }
+        }catch(Exception e){problem=e.getMessage()==null?"Unable to detect marketplace. Select manually.":e.getMessage();}
+        final String match=problem==null?guess:null,reason=problem;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;setBusy(false);if(match==null){message(reason==null?"No reliable marketplace hint. Select manually.":reason,true);return;}
+            message("Suggested: "+marketName(match)+". Confirm the marketplace before processing.",false);
+            boolean cropOnly=match.equals("amazon")||match.equals("flipkart");
+            new AlertDialog.Builder(this).setTitle("Suggested marketplace: "+marketName(match)).setMessage("This is a text-based hint from the first three pages, not a guarantee. Confirm it matches the original labels."+(cropOnly&&mode.equals("awb")?" Selecting this marketplace switches to Label Cropper.":"")).setNegativeButton("Keep manual selection",null).setPositiveButton("Use "+marketName(match),(d,w)->{if(cropOnly&&mode.equals("awb"))setMode("crop");if(!marketplace.equals(match))clearOutput();marketplace=match;renderMarketCards();updateMarket();message("Marketplace selected. Review the mode and process the PDFs.",false);}).show();
+        });});
+    }
     private void startProcessing(){
         if(busy)return;
         if(inputUris.isEmpty()){message("Choose an original shipping label PDF first.",true);return;}
