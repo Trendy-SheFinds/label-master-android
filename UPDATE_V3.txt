@@ -1,7 +1,0 @@
-LABEL MASTER V3.0
-
-Upload the app folder from this ZIP to the ROOT of Trendy-SheFinds/label-master-android, replacing matching files. Do not upload it inside the existing app folder. Keep your working .github/workflows/build-apk.yml, top-level Gradle files and Render server unchanged.
-
-V3: Trendy SheFinds original logo, By Bharti Fashion, animated zoom and fade on fresh activity launch (~1.4 seconds); four marketplace logo cards, floating label illustration, sans-serif text, gradient and selection animation. V2 direct Downloads folder flow and API unchanged.
-
-Java syntax and XML checked locally; Android SDK not available here. Build via existing GitHub Actions; download latest successful artifact. Debug-signed APK might require uninstalling previous debug build before installing; back up necessary data first. Physical device testing pending.
