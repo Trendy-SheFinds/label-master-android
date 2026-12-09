@@ -1,0 +1,37 @@
+LABEL MASTER — 12.0 BETA / by Trendy SheFinds, Bharti Fashion
+
+READ FIRST: Android source update; not a compiled APK. Keep V7 APK and GitHub commit available until the new APK passes your phone tests. The existing four-marketplace server flow is unchanged. No changes to Render or web repository. No login added.
+
+INSTALL / UPDATE
+1. Extract this ZIP. From the Android repository root (label-master-android), drag the complete app folder AND the gradle.properties file into GitHub Upload files, together in one commit. Do not drag this ZIP or its containing folder. Do not upload checks or this guide unless you want to store them. Keep existing root build.gradle, settings.gradle, .github/workflows/build-apk.yml.
+2. Confirm paths app/build.gradle, app/src/main/... and gradle.properties. Root gradle.properties enables AndroidX for the scanner; do not put it inside app. If you customized that file, preserve other settings and set android.useAndroidX=true.
+3. Commit once, open Actions, verify the new build, download artifact APK. Existing AGP 8.7.3 / Gradle 8.9 / SDK35 build workflow should be used. Android 7.0/API24 or newer required by this update. First build will resolve the pinned dependencies.
+4. Install as update if signing key matches. Do not uninstall V7 just to resolve signature errors: uninstalling deletes local app history. Save needed PDF files first. This beta's business backup excludes V7 PDF history and counters. Keep V7 available for rollback.
+
+WHAT IS INCLUDED IN SOURCE
+* Original V7 label workflow, branded icon, splash, dashboard, five tabs, history, result/download/notification, print/share, SKU and profit calculator.
+* Offline PDF merge and split using PDFBox-Android. Input limit 100 MB total, max 20 files. No marketplace auto-detection or offline shipping-label cropping. New utility exports use Android file save picker; label download stays one-tap as before. No claim of print or scan verification.
+* ZXing embedded scanner and barcode/QR generation (CODE 128, CODE 39, EAN-13, QR); PNG and paper-sized PDF sticker. For small or long codes use larger label and verify real scanner. Sticker is a basic template, not a complete regulatory/MRP label compliance tool.
+* Duplicate checker: pasted AWB lines or cross-marketplace imported orders. Not direct arbitrary PDF barcode extraction.
+* Inventory manual SKU master with stock in/out, threshold and unit purchase cost. Stock is NOT automatically deducted by order status. Alerts are visual low-stock indicators, not push alerts.
+* Orders via manual entry or UTF-8 standard CSV. Packing checks each SKU quantity manually; dispatch only after packed. One AWB is unique per marketplace. Multiple SKU rows with the same AWB are grouped; duplicate AWB+SKU rejected, not doubled. If import fails, entire batch rolls back. Combine quantities for same AWB+SKU in source before import.
+* Pick list sums pending imported order quantities for current local date. CSV and PDF export. Product names come from inventory, no product images yet.
+* Returns/RTO manual entry and scan lookup with status and notes/claim reference. No evidence photos/videos or claim filing integration.
+* Date-range business reports, manual ledger for sales, purchase costs, fees, ads, shipping, packing, return costs, other expenses, refunds, settlements received/due. Estimate only: requires complete accurate entries on a consistent tax basis. Do not count the same expense twice. Settlement entries not included in profit. CSV amounts use paise; PDF shows rupees. Due less received is a simple period difference, not order-wise reconciliation. GST calculator uses user-entered rate.
+* SQLite local storage and JSON business database backup/restore. Restore replaces business records transactionally; keep an external backup. Backup is not encrypted, keep private. No cloud sync. App uninstall deletes private data.
+
+ORDER CSV (template included separately)
+Header: date,marketplace,awb,order_id,sku,qty
+Date YYYY-MM-DD; marketplace Amazon/Flipkart/Meesho/Snapdeal/Other; AWB and Order ID text (keep leading zeros); SKU text; quantity positive integer. Repeat same AWB/order/date/market for distinct SKUs. Example records in sample file are fictional. Import from Tools > Seller Workspace > Orders. No actual seller data is preloaded.
+
+NOT INCLUDED YET
+Offline marketplace label engine, automatic marketplace detection, PDF compression, one-click mixed-marketplace batch processing, direct marketplace report adapters/API, order-wise payment reconciliation, automatic invoice-to-pick-list extraction, product images and return evidence, dark mode, full-history backup and printer-specific integration. No fake live counters or dummy enabled features.
+
+VERIFICATION PERFORMED
+JDK Java syntax parse (8 source files); 29 pure-Java validation tests; desktop SQLite schema/constraints and order aggregation tests; XML parse; V7 resources and history/provider unchanged. No Android SDK / emulator available: Gradle build, dependency resolution, Android runtime, actual camera scans, PDF rendering/printing, notification behavior and performance NOT tested. Source is beta.
+
+PHONE ACCEPTANCE TESTS BEFORE USE
+A. Home/Labels/History/Tools/Settings; verify existing Amazon single/dual SKU, Flipkart crop, Meesho and Snapdeal both modes with familiar test PDFs; check output opens from notification and matches V7.
+B. Import fictional order CSV, inventory SKU and stock entry; pick list quantities; scan test AWB; verify all quantities and mark packed; dispatch; try duplicate import and negative stock (must reject).
+C. Test return and RTO statuses, simple ledger (sale 100, cost 60 -> profit 40), settlement entries must not change profit; export report and restore business backup in test environment.
+D. Merge and split test PDFs, check page count, content, original barcode and size; scan generated barcode and test printer. If any test fails, keep V7 in daily use and send build/runtime error screenshot. Do not test using irreplaceable data.
