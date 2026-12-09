@@ -93,21 +93,27 @@ public class MainActivity extends Activity {
             return insets;
         });
         sc.addView(root); screen=new FrameLayout(this); screen.addView(sc,new FrameLayout.LayoutParams(-1,-1)); setContentView(screen); root.requestApplyInsets();
-        LinearLayout header = vertical(); header.setBackground(gradient(NAVY,0xff3a2d96,22));
-        header.setPadding(dp(16),dp(14),dp(16),dp(14)); header.setElevation(dp(5));
+        // Compact brand header: centered title and original transparent, animated logo.
+        LinearLayout header = vertical(); header.setBackground(gradient(0xfffff0ef,0xffe8e5ff,22));
+        header.setPadding(dp(10),dp(12),dp(10),dp(10)); header.setElevation(dp(3));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(dp(14),dp(10),dp(14),dp(2));root.addView(header,hp);
         accountButton=new Button(this);accountButton.setVisibility(View.GONE);
-        LinearLayout brand = new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout heading=vertical();brand.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        TextView eyebrow = text("TRENDY SHEFINDS",9,0xffd9d7ff,true);eyebrow.setLetterSpacing(0.14f);heading.addView(eyebrow);
-        TextView title = text("Label Master",24,Color.WHITE,true);heading.addView(title);
-        TextView tagline=text("Fast label cropper & AWB tools for your marketplace orders.",11,0xffe6e6ff,false);tagline.setPadding(0,dp(4),dp(8),0);heading.addView(tagline);
-        FrameLayout heroWrap=new FrameLayout(this);brand.addView(heroWrap,new LinearLayout.LayoutParams(dp(94),dp(78)));
-        ImageView brandWatermark=new ImageView(this);brandWatermark.setImageResource(R.drawable.trendy_brand);brandWatermark.setScaleType(ImageView.ScaleType.FIT_CENTER);brandWatermark.setAlpha(.22f);heroWrap.addView(brandWatermark,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-        floatingLabel=new ImageView(this); floatingLabel.setImageResource(R.drawable.hero_label); floatingLabel.setPadding(dp(5),dp(5),dp(5),dp(5)); floatingLabel.setBackground(gradient(0xffffffff,0xffdfe3ff,14));floatingLabel.setElevation(dp(8));floatingLabel.setRotation(10f);
-        FrameLayout.LayoutParams flp=new FrameLayout.LayoutParams(dp(52),dp(56),Gravity.END|Gravity.CENTER_VERTICAL);flp.rightMargin=dp(2);heroWrap.addView(floatingLabel,flp);
-        floatingMotion=android.animation.ObjectAnimator.ofFloat(floatingLabel,"translationY",0f,-dp(4),0f);floatingMotion.setDuration(2200);floatingMotion.setRepeatCount(android.animation.ValueAnimator.INFINITE);floatingMotion.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-        serverStatus=text("Connecting to server…",12,0xffdce5ff,true);serverStatus.setPadding(0,dp(10),0,0);header.addView(serverStatus);
+        LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);brand.setClipChildren(false);brand.setClipToPadding(false);
+        header.addView(brand,new LinearLayout.LayoutParams(-1,-2));
+        // Equal side widths keep the heading geometrically centered, not merely left-aligned.
+        int side=dp(64); View balance=new View(this);brand.addView(balance,new LinearLayout.LayoutParams(side,1));
+        LinearLayout heading=vertical();heading.setGravity(Gravity.CENTER);brand.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        TextView eyebrow=text("TRENDY SHEFINDS",10,0xff6750a4,true);eyebrow.setGravity(Gravity.CENTER);eyebrow.setLetterSpacing(.08f);heading.addView(eyebrow,new LinearLayout.LayoutParams(-1,-2));
+        TextView title=text("Label Master",25,0xff201c49,true);title.setGravity(Gravity.CENTER);title.setPadding(0,dp(3),0,dp(2));heading.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        TextView tagline=text("By Bharti Fashion",12,0xff62557e,false);tagline.setGravity(Gravity.CENTER);heading.addView(tagline,new LinearLayout.LayoutParams(-1,-2));
+        FrameLayout logoWrap=new FrameLayout(this);logoWrap.setClipChildren(false);logoWrap.setClipToPadding(false);brand.addView(logoWrap,new LinearLayout.LayoutParams(side,dp(80)));
+        floatingLabel=new ImageView(this);floatingLabel.setImageResource(R.drawable.trendy_brand);floatingLabel.setScaleType(ImageView.ScaleType.FIT_CENTER);floatingLabel.setContentDescription("Trendy SheFinds original brand logo");
+        FrameLayout.LayoutParams flp=new FrameLayout.LayoutParams(dp(62),dp(74),Gravity.CENTER);logoWrap.addView(floatingLabel,flp);
+        floatingMotion=android.animation.ObjectAnimator.ofPropertyValuesHolder(floatingLabel,
+                android.animation.PropertyValuesHolder.ofFloat("translationY",0f,-dp(3),0f,dp(3),0f),
+                android.animation.PropertyValuesHolder.ofFloat("rotation",0f,-3f,0f,3f,0f));
+        floatingMotion.setDuration(3000);floatingMotion.setRepeatCount(android.animation.ValueAnimator.INFINITE);floatingMotion.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        serverStatus=text("Connecting to server…",11,0xff087c65,true);serverStatus.setGravity(Gravity.CENTER);serverStatus.setPadding(0,dp(4),0,0);header.addView(serverStatus,new LinearLayout.LayoutParams(-1,-2));
         panel = vertical(); panel.setPadding(dp(18),dp(18),dp(18),dp(18)); panel.setBackground(round(Color.WHITE,24));panel.setElevation(dp(4));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1,-2); pl.setMargins(dp(14),dp(16),dp(14),dp(10)); root.addView(panel,pl);
         LinearLayout tabs = new LinearLayout(this); tabs.setOrientation(LinearLayout.HORIZONTAL); tabs.setBackground(round(0xffeef1fa,16));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));panel.addView(tabs);
